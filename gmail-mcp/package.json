@@ -9,7 +9,8 @@
   "scripts": {
     "auth": "node --env-file=../personal-agent/.env auth.ts",
     "start": "node --env-file=../personal-agent/.env server.ts",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "node --test"
   },
   "dependencies": {
     "@googleapis/gmail": "22.0.2",

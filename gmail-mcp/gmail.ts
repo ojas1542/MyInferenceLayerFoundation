@@ -160,3 +160,57 @@ export function buildRawMessage(message: OutgoingMessage) {
   const mime = `${lines.join("\r\n")}\r\n\r\n${body}`;
   return Buffer.from(mime, "utf8").toString("base64url");
 }
+
+export interface ReplyTarget {
+  to: string;
+  subject: string;
+  inReplyTo?: string;
+  references?: string;
+}
+
+/**
+ * Who a reply goes to and which message it answers. threads.get also returns
+ * the thread's unsent drafts, usually the newest message, so a draft is never
+ * the message answered: its From is the user's own address and its Message-ID
+ * was never delivered to anyone.
+ */
+export function pickReplyTarget(
+  messages: gmail_v1.Schema$Message[],
+  explicit: { to?: string; subject?: string },
+): ReplyTarget {
+  const last = messages.filter((m) => !m.labelIds?.includes("DRAFT")).at(-1);
+  if (!last) {
+    // Nothing to thread onto, but a fully addressed message can still go out.
+    if (messages.length && explicit.to && explicit.subject) {
+      return { to: explicit.to, subject: explicit.subject };
+    }
+    throw new Error(
+      messages.length
+        ? "The thread holds only drafts, so there is no message to reply to; " +
+          "call send_draft to send one, or pass to and subject."
+        : "The thread has no messages",
+    );
+  }
+  const headers = last.payload?.headers;
+
+  // Replying after your own message continues to its recipients.
+  const sentByMe = last.labelIds?.includes("SENT");
+  const to = explicit.to
+    || (sentByMe
+      ? header(headers, "To")
+      : header(headers, "Reply-To") || header(headers, "From"));
+  const original = header(headers, "Subject");
+  const subject = explicit.subject
+    || (/^re:/i.test(original) ? original : `Re: ${original}`);
+  const messageId = header(headers, "Message-ID");
+  const references = [header(headers, "References"), messageId]
+    .filter(Boolean)
+    .join(" ");
+
+  return {
+    to,
+    subject,
+    inReplyTo: messageId || undefined,
+    references: references || undefined,
+  };
+}
