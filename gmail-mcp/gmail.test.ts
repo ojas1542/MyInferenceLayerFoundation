@@ -79,3 +79,11 @@ test("a thread with only drafts throws, pointing at send_draft or to and subject
     /send_draft.*to and subject/,
   );
 });
+
+test("a drafts-only thread with explicit to and subject returns them, unthreaded", () => {
+  const target = pickReplyTarget([draft], {
+    to: "alice@example.com",
+    subject: "Lunch Tuesday?",
+  });
+  assert.deepEqual(target, { to: "alice@example.com", subject: "Lunch Tuesday?" });
+});

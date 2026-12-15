@@ -180,6 +180,10 @@ export function pickReplyTarget(
 ): ReplyTarget {
   const last = messages.filter((m) => !m.labelIds?.includes("DRAFT")).at(-1);
   if (!last) {
+    // Nothing to thread onto, but a fully addressed message can still go out.
+    if (messages.length && explicit.to && explicit.subject) {
+      return { to: explicit.to, subject: explicit.subject };
+    }
     throw new Error(
       messages.length
         ? "The thread holds only drafts, so there is no message to reply to; " +
