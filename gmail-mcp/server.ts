@@ -19,6 +19,7 @@ import {
   buildRawMessage,
   header,
   loadGmail,
+  pickReplyTarget,
   required,
 } from "./gmail.ts";
 
@@ -122,14 +123,15 @@ const composeShape = {
     .optional()
     .describe(
       "Recipients, comma-separated. Optional when replying: defaults to " +
-        "the sender of the thread's last message.",
+        "the sender of the thread's last message that is not a draft.",
     ),
   cc: z.string().optional().describe("Cc recipients, comma-separated"),
   bcc: z.string().optional().describe("Bcc recipients, comma-separated"),
   subject: z
     .string()
     .optional()
-    .describe("Subject. Optional when replying: defaults to Re: the thread's"),
+    .describe("Subject. Optional when replying: defaults to Re: the subject of the " +
+        "thread's last message that is not a draft"),
   body: z.string().min(1).describe("Plain-text message body"),
   threadId: z
     .string()
@@ -162,32 +164,13 @@ async function compose(args: ComposeArgs) {
     format: "metadata",
     metadataHeaders: ["From", "To", "Reply-To", "Subject", "Message-ID", "References"],
   });
-  const last = thread.messages?.at(-1);
-  if (!last) throw new Error(`Thread ${args.threadId} has no messages`);
-  const headers = last.payload?.headers;
-
-  // Replying after your own message continues to its recipients.
-  const sentByMe = last.labelIds?.includes("SENT");
-  const to = args.to
-    || (sentByMe
-      ? header(headers, "To")
-      : header(headers, "Reply-To") || header(headers, "From"));
-  const original = header(headers, "Subject");
-  const subject = args.subject
-    || (/^re:/i.test(original) ? original : `Re: ${original}`);
-  const messageId = header(headers, "Message-ID");
-  const references = [header(headers, "References"), messageId]
-    .filter(Boolean)
-    .join(" ");
+  const target = pickReplyTarget(thread.messages ?? [], args);
 
   return {
     threadId: args.threadId,
     raw: buildRawMessage({
       ...args,
-      to,
-      subject,
-      inReplyTo: messageId || undefined,
-      references: references || undefined,
+      ...target,
     }),
   };
 }
